@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Secret Santa Draw</title>
+<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap">
@@ -74,7 +75,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .wide { width: 100%; }
 
 label { font-size: 13px; font-weight: 600; color: var(--muted); display: grid; gap: 6px; }
-input, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0; }
+input, textarea, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0; }
 textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 420px) { .fields { grid-template-columns: 1fr; } }
@@ -134,6 +135,18 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
 #overlay p { margin: 8px 0 0; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; font-weight: 600; opacity: .8; }
 @keyframes tick { from { transform: scale(1.35); opacity: .3; } to { transform: none; opacity: 1; } }
 
+#wishIn { min-height: 76px; }
+.wishlist { list-style: none; margin: 0; padding: 0; display: grid; }
+.wishlist li { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.wishlist li:first-child { border-top: 0; padding-top: 0; }
+.wishlist .who { font-weight: 600; overflow-wrap: anywhere; }
+.wishlist .who small { font-weight: 500; color: var(--muted); font-size: 13px; }
+.wishlist .what { overflow-wrap: anywhere; min-width: 0; }
+.wishlist .what.none { color: var(--muted); font-style: italic; }
+@media (max-width: 420px) { .wishlist li { grid-template-columns: 1fr; } }
+.tag .wish { font-size: 15px; overflow-wrap: anywhere; }
+.tag .wish b { font-weight: 600; }
+
 .how { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
 .how ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .unwrap, #overlay .n.tick { animation: none; } }
@@ -145,7 +158,7 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   <header>
     <div class="eyebrow">Secret Santa</div>
     <h1 id="title">Set up the draw</h1>
-    <p class="lede" id="lede">Type everyone's name, pick when the draw happens, and send the link to the group. No sign-in needed, and nothing is saved on any server.</p>
+    <p class="lede" id="lede">Type everyone's name, pick when the draw happens, and send the link to the group. Everyone adds a gift idea, the full list appears 4 minutes after you make the link, and then names get drawn.</p>
   </header>
 
   <!-- ORGANIZER: create -->
@@ -157,7 +170,7 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     <div style="display:grid;gap:8px">
       <h2>Draw time</h2>
       <div class="chips" role="radiogroup" aria-label="Draw time">
-        <input type="radio" name="when" id="w2" value="2"><label for="w2">In 2 min</label>
+        <input type="radio" name="when" id="w5" value="5"><label for="w5">In 5 min</label>
         <input type="radio" name="when" id="w10" value="10" checked><label for="w10">In 10 min</label>
         <input type="radio" name="when" id="w60" value="60"><label for="w60">In 1 hour</label>
         <input type="radio" name="when" id="wpick" value="pick"><label for="wpick">Pick a time</label>
@@ -177,6 +190,7 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
       <a id="waBtn" class="btn ghost" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
     </div>
     <p class="note" id="shareNote"></p>
+    <p class="note warn" id="accessNote" hidden>To add a gift idea, each person needs Contributor access. Open Share on this page and add everyone as a Contributor before you send the link.</p>
     <p class="note">Open the link yourself too and pick your own name, just like everyone else. This screen never shows who got whom.</p>
     <button id="againBtn" class="ghost small" style="justify-self:start">Start a new draw</button>
   </section>
@@ -203,6 +217,29 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
 
   <section id="tagSection" class="tagwrap" hidden></section>
 
+  <section class="panel" id="wishPanel" hidden>
+    <h2>Your gift idea</h2>
+    <div id="wishForm" style="display:grid;gap:10px">
+      <label for="wishWho" id="wishWhoRow" hidden>Your name
+        <select id="wishWho"></select>
+      </label>
+      <label for="wishIn">Something you'd like to get (up to 140 characters)
+        <textarea id="wishIn" maxlength="140" rows="2" placeholder="A paperback I haven't read, dark chocolate, warm socks"></textarea>
+      </label>
+      <div class="row">
+        <button id="wishSave" class="primary">Save gift idea</button>
+        <span class="count" id="wishStatus"></span>
+      </div>
+    </div>
+    <p class="note warn" id="wishMsg" hidden></p>
+  </section>
+
+  <section class="panel" id="listPanel" hidden>
+    <div class="row"><h2>Everyone's gift ideas</h2><span class="count" id="listCount"></span></div>
+    <p class="note" id="listWait"></p>
+    <ul class="wishlist" id="wishList" hidden></ul>
+  </section>
+
   <section class="panel" id="badPanel" hidden>
     <p class="note warn">This link looks incomplete. Ask the organizer to send it again, and copy the whole thing.</p>
   </section>
@@ -210,10 +247,11 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   <section class="how">
     <h2>How it stays secret</h2>
     <ol>
-      <li>Nothing is saved on a server. The names, the draw time and one random number live only inside the link.</li>
+      <li>The draw is never saved anywhere. The names, the draw time and one random number live only inside the link.</li>
       <li>Every phone works out the same draw from that number, then shows only its own match.</li>
       <li>Nobody can draw themselves. The draw makes one closed loop through everyone.</li>
       <li>Once the draw happens, your phone stays locked to the name you picked.</li>
+      <li id="wishHow">Gift ideas are the one thing saved with this page. Everyone sees them, with names, 4 minutes after the link is made.</li>
     </ol>
   </section>
 </div>
@@ -223,11 +261,16 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
 <script>
 (function () {
   "use strict";
-  const BASE_URL = location.href.split("#")[0];
+  // Inside the claude.ai viewer the page runs in a hidden frame, so share links use the published address.
+  // Anywhere else (GitHub Pages, localhost, a saved file) they use this page's own address.
+  const PUBLISHED_URL = "https://claude.ai/artifact/H6NEEPumQ3cCmtXevGLM6k";
+  const IN_CLAUDE = !!(window.claude && typeof window.claude.use === "function");
+  const BASE_URL = (IN_CLAUDE && PUBLISHED_URL) ? PUBLISHED_URL : location.href.split("#")[0];
   const PREFIX = "ss";
   // The current draw, built into the page so the plain link works without a #code.
   const EMBEDDED = "";
   const MIN = 3, MAX = 40;
+  const WISH_DELAY = 4 * 60000; // the gift-idea list shows 4 minutes after the link is made
   const $ = (id) => document.getElementById(id);
   const A62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -256,7 +299,7 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
       if (!o || !Array.isArray(o.n) || typeof o.s !== "string" || typeof o.t !== "number") return null;
       const names = o.n.filter((x) => typeof x === "string").map((x) => x.slice(0, 40));
       if (names.length < MIN || names.length > MAX) return null;
-      return { names, seed: o.s, at: o.t * 1000, budget: typeof o.b === "string" ? o.b.slice(0, 24) : "", date: typeof o.d === "string" ? o.d : "" };
+      return { names, seed: o.s, at: o.t * 1000, created: typeof o.c === "number" ? o.c * 1000 : null, budget: typeof o.b === "string" ? o.b.slice(0, 24) : "", date: typeof o.d === "string" ? o.d : "" };
     } catch (e) { return null; }
   }
 
@@ -348,16 +391,19 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     if (choice === "pick") {
       const v = $("whenAt").value;
       at = v ? new Date(v).getTime() : NaN;
-      if (!(at > Date.now() + 30000)) { err.hidden = false; err.textContent = "Pick a draw time at least a minute from now."; return; }
+      if (!(at >= Date.now() + 5 * 60000)) { err.hidden = false; err.textContent = "Pick a draw time at least 5 minutes from now. Gift ideas show at the 4-minute mark, before the draw."; return; }
     } else {
       at = Date.now() + Number(choice) * 60000;
     }
-    const payload = { n: names, s: newSeed(), t: Math.round(at / 1000) };
+    const created = Date.now();
+    const payload = { n: names, s: newSeed(), t: Math.round(at / 1000), c: Math.round(created / 1000) };
+    const listTime = created + WISH_DELAY;
     lastLink = BASE_URL + "#" + encode(payload);
     $("linkBox").textContent = lastLink;
-    const msg = "Secret Santa! Open this link, tap your own name, and keep it open. Names get drawn " + fmtTime(at) + ".\n" + lastLink;
+    const msg = "Secret Santa! Open this link, tap your own name, add a gift idea, and keep it open. Everyone's gift ideas show " + fmtTime(listTime) + ". Names get drawn " + fmtTime(at) + ".\n" + lastLink;
     $("waBtn").href = "https://wa.me/?text=" + encodeURIComponent(msg);
-    $("shareNote").textContent = names.length + " people. The draw happens " + fmtTime(at) + ".";
+    $("shareNote").textContent = names.length + " people. Gift ideas show " + fmtTime(listTime) + ". The draw happens " + fmtTime(at) + ".";
+    applyModeText();
     $("createPanel").hidden = true;
     $("sharePanel").hidden = false;
     $("namesIn").value = "";
@@ -379,7 +425,8 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   // ---------- Participant ----------
   let game = null, pending = null, showOpen = false, playing = false, timer = null, celebrated = false;
 
-  function renderParticipant() {
+  function renderParticipant() { renderParticipantCore(); renderWishes(); }
+  function renderParticipantCore() {
     const now = Date.now();
     const pick = getPick(game);
     const drawn = now >= game.at;
@@ -408,7 +455,9 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     $("pickPanel").hidden = true;
     if (!drawn || playing) {
       $("title").textContent = "Hi " + game.names[pick];
-      $("lede").textContent = "You're in. Your match appears here when the timer runs out.";
+      $("lede").textContent = dbState === "off"
+        ? "You're in. Your match appears here when the timer runs out."
+        : "You're in. Add a gift idea below. Everyone's ideas show " + fmtTime(listAt(game)) + ", and your match appears when the timer runs out.";
       $("waitPanel").hidden = false; $("tagSection").hidden = true;
       $("waitWho").textContent = "Names are drawn in";
       $("waitAt").textContent = fmtTime(game.at);
@@ -422,16 +471,23 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     const rid = receiverIndex(game.names.length, game.seed, pick);
     const sec = $("tagSection");
     sec.hidden = false;
-    sec.replaceChildren(...buildTag(game.names[rid]));
+    const w = wishes.find((x) => x.pick === rid);
+    sec.replaceChildren(...buildTag(game.names[rid], w ? w.text : ""));
   }
 
-  function buildTag(toName) {
+  function buildTag(toName, wishText) {
     const hold = document.createElement("div"); hold.className = "taghold";
     const tag = document.createElement("div"); tag.className = "tag";
     const l1 = document.createElement("div"); l1.className = "lbl"; l1.textContent = "Your Secret Santa name is";
     const to = document.createElement("div"); to.className = "to"; to.textContent = toName;
     const rule = document.createElement("div"); rule.className = "rule";
     tag.append(l1, to, rule);
+    if (wishText) {
+      const wl = document.createElement("div"); wl.className = "wish";
+      const b = document.createElement("b"); b.textContent = "Their gift idea: ";
+      wl.append(b, document.createTextNode(wishText));
+      tag.append(wl);
+    }
     const from = document.createElement("div"); from.className = "from"; from.textContent = "From: your Secret Santa (that's you, shh)";
     tag.append(from);
     hold.append(tag);
@@ -455,8 +511,12 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   $("confirmBtn").addEventListener("click", () => {
     if (pending === null) return;
     setPick(game, pending);
+    const picked = pending;
     pending = null;
     renderParticipant();
+    if (db && me && myWish && myWish.pick !== picked) {
+      db.doc("wishes/" + me).update({ pick: picked }).catch(() => {});
+    }
   });
   $("notMeBtn").addEventListener("click", () => {
     if (Date.now() >= game.at) return; // locked once the draw happens
@@ -468,6 +528,7 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     let lastShown = null;
     timer = setInterval(() => {
       if (!game) return;
+      tickWishes();
       const left = game.at - Date.now();
       const pick = getPick(game);
       if (pick === null) { if (left <= 0 && lastShown !== "drawn") { lastShown = "drawn"; renderParticipant(); } return; }
@@ -489,20 +550,218 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     }, 200);
   }
 
+  // ---------- Gift ideas (shared through the page's database on claude.ai) ----------
+  // Each person writes one document, wishes/<their id>, holding the draw it belongs to,
+  // the name they picked and their idea. Everyone reads all of them.
+  function listAt(g) { return g.created ? g.created + WISH_DELAY : g.at; }
+  function drawKey(g) { return "d" + hashSeed(g.seed + ":" + g.at).toString(36); }
+  let db = null, me = null, dbState = "loading"; // loading | on | readonly | off | local
+  // "local": no claude.ai database (e.g. GitHub Pages). Ideas are saved on this device only,
+  // so the group types them on one shared computer, each person choosing their name.
+  let lastSaved = "";
+  function localOk() { try { localStorage.setItem("ss-t", "1"); localStorage.removeItem("ss-t"); return true; } catch (e) { return false; } }
+  function localKey(g) { return "ss-wishes-" + drawKey(g); }
+  function readLocal() { try { const o = JSON.parse(localStorage.getItem(localKey(game)) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+  function loadLocalWishes() {
+    const o = readLocal();
+    wishes = Object.keys(o).map((k) => ({ id: "p" + k, pick: Number(k), text: o[k] && typeof o[k].text === "string" ? o[k].text.slice(0, 140) : "", at: o[k] ? Number(o[k].at) || 0 : 0 }))
+      .filter((w) => Number.isInteger(w.pick) && w.pick >= 0 && w.pick < game.names.length && w.text);
+    const sel = $("wishWho").value;
+    myWish = sel === "" ? null : wishes.find((w) => w.pick === Number(sel)) || null;
+  }
+  function applyModeText() {
+    const n = $("accessNote");
+    n.hidden = dbState === "off" || dbState === "loading";
+    n.textContent = dbState === "local"
+      ? "Gift ideas save only on the computer they're typed on. Open the link on one shared computer and have everyone add their idea there."
+      : "To add a gift idea, each person needs Contributor access. Open Share on this page and add everyone as a Contributor before you send the link.";
+    $("wishHow").textContent = dbState === "local"
+      ? "Gift ideas are saved only on the computer they're typed on. That computer shows the full list, with names, 4 minutes after the link is made."
+      : "Gift ideas are the one thing saved with this page. Everyone sees them, with names, 4 minutes after the link is made.";
+  }
+  let wishes = [], myWish = null, wishUnsub = null, wishTimer = null, wishSlow = false, wishFailed = false;
+  let wishDirty = false, listShown = null;
+
+  async function initDb() {
+    const c = window.claude;
+    if (!c || typeof c.use !== "function") {
+      dbState = localOk() ? "local" : "off";
+      applyModeText(); subscribeWishes();
+      if (game) renderParticipant(); else renderWishes();
+      return;
+    }
+    try {
+      const [d, u] = await Promise.all([c.use("db"), c.use("user")]);
+      const id = d && u ? await u.id() : null;
+      if (!d || !id) { dbState = "off"; renderWishes(); return; }
+      db = d; me = id;
+      const cw = await u.can("data.write");
+      dbState = cw === false ? "readonly" : "on";
+    } catch (e) { dbState = "off"; }
+    applyModeText();
+    subscribeWishes();
+    if (game) renderParticipant(); else renderWishes();
+  }
+
+  function subscribeWishes() {
+    if (wishUnsub) { wishUnsub(); wishUnsub = null; }
+    clearTimeout(wishTimer);
+    wishes = []; myWish = null; wishSlow = false; wishFailed = false; listShown = null;
+    if (dbState === "local") { if (game) loadLocalWishes(); return; }
+    if (!db || !game) return;
+    const g = game;
+    wishTimer = setTimeout(() => { wishSlow = true; renderWishes(); }, 10000);
+    wishUnsub = db.collection("wishes").where("draw", "==", drawKey(g)).onSnapshot((snap) => {
+      if (game !== g) return;
+      if (!snap.metadata.fromCache) { clearTimeout(wishTimer); wishSlow = false; }
+      wishes = snap.docs.map((d) => {
+        const v = d.data() || {};
+        return { id: d.id, pick: v.pick, text: typeof v.text === "string" ? v.text.slice(0, 140) : "", at: typeof v.at === "number" ? v.at : 0 };
+      }).filter((w) => Number.isInteger(w.pick) && w.pick >= 0 && w.pick < g.names.length && w.text);
+      myWish = wishes.find((w) => w.id === me) || null;
+      if (myWish && !wishDirty && document.activeElement !== $("wishIn")) $("wishIn").value = myWish.text;
+      renderParticipant();
+    }, () => { clearTimeout(wishTimer); wishFailed = true; renderWishes(); });
+  }
+
+  function renderWishes() {
+    const wp = $("wishPanel"), lp = $("listPanel");
+    const pick = game ? getPick(game) : null;
+    const local = dbState === "local";
+    const picked = pick !== null && pick >= 0 && game && pick < game.names.length;
+    if (!game || dbState === "off" || (!local && !picked)) { wp.hidden = true; lp.hidden = true; return; }
+    const who = $("wishWho");
+    $("wishWhoRow").hidden = !local;
+    if (local && who.dataset.key !== drawKey(game)) {
+      who.dataset.key = drawKey(game);
+      const first = document.createElement("option"); first.value = ""; first.textContent = "Choose your name";
+      who.replaceChildren(first, ...game.names.map((n, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = n; return o; }));
+    }
+    const now = Date.now(), drawn = now >= game.at, open = now >= listAt(game);
+
+    // Your gift idea: editable until the draw
+    wp.hidden = drawn;
+    const msg = $("wishMsg");
+    if (dbState === "readonly") {
+      $("wishForm").hidden = true; msg.hidden = false;
+      msg.textContent = "You can see everyone's ideas, but you can't add yours yet. Ask the organizer to give you Contributor access in this page's Share menu, then reopen the link.";
+    } else {
+      $("wishForm").hidden = false;
+      if (msg.dataset.kind !== "save") msg.hidden = true;
+      const saving = $("wishSave").dataset.busy === "1";
+      if (local) {
+        const none = who.value === "";
+        $("wishSave").disabled = none;
+        $("wishSave").textContent = "Save gift idea";
+        $("wishStatus").textContent = none
+          ? (lastSaved ? "Saved for " + lastSaved + ". Next person, choose your name." : "Choose your name first")
+          : wishDirty ? "Not saved yet" : myWish ? "Already added. Saving again replaces it." : "Not added yet";
+      } else {
+        $("wishSave").disabled = dbState === "loading" || saving;
+        $("wishSave").textContent = myWish ? "Update gift idea" : "Save gift idea";
+        $("wishStatus").textContent = dbState === "loading" ? "Connecting" : saving ? "Saving" : wishDirty ? "Not saved yet" : myWish ? "Saved" : "Not added yet";
+      }
+    }
+
+    // Everyone's list
+    lp.hidden = false;
+    const added = new Set(wishes.map((w) => w.pick)).size;
+    $("listCount").textContent = added + " of " + game.names.length + " added";
+    const ul = $("wishList"), wait = $("listWait");
+    listShown = open;
+    if (wishFailed) { wait.hidden = false; wait.textContent = "Gift ideas can't load right now. Reopen the link to try again."; ul.hidden = true; return; }
+    if (!open) {
+      ul.hidden = true; wait.hidden = false;
+      wait.textContent = (dbState === "local" ? "The full list shows on this computer in " : "The full list shows on every phone in ") + fmtLeft(listAt(game) - now) + ", " + fmtTime(listAt(game)) + ".";
+      return;
+    }
+    wait.hidden = !wishSlow;
+    wait.textContent = "Still loading gift ideas. The list may be out of date.";
+    ul.hidden = false;
+    ul.replaceChildren(...game.names.map((name, i) => {
+      const li = document.createElement("li");
+      const who = document.createElement("span"); who.className = "who"; who.textContent = name;
+      if (i === pick) { const y = document.createElement("small"); y.textContent = " (you)"; who.append(y); }
+      const mine = wishes.filter((w) => w.pick === i).sort((a, b) => a.at - b.at);
+      const what = document.createElement("span"); what.className = "what";
+      if (mine.length) what.textContent = mine.map((w) => w.text).join(" / ");
+      else { what.classList.add("none"); what.textContent = "No idea added yet"; }
+      li.append(who, what);
+      return li;
+    }));
+  }
+
+  function tickWishes() {
+    if (!game || $("listPanel").hidden) return;
+    const open = Date.now() >= listAt(game);
+    if (open !== listShown) { renderWishes(); return; }
+    if (!open && !wishFailed) $("listWait").textContent = (dbState === "local" ? "The full list shows on this computer in " : "The full list shows on every phone in ") + fmtLeft(listAt(game) - Date.now()) + ", " + fmtTime(listAt(game)) + ".";
+  }
+
+  $("wishIn").addEventListener("input", () => {
+    const base = dbState === "local" ? "" : (myWish ? myWish.text : "");
+    wishDirty = $("wishIn").value.trim() !== base;
+    renderWishes();
+  });
+  $("wishWho").addEventListener("change", () => {
+    lastSaved = ""; $("wishIn").value = ""; wishDirty = false; $("wishMsg").hidden = true;
+    if (game) loadLocalWishes();
+    renderWishes();
+  });
+  window.addEventListener("storage", (e) => {
+    if (dbState === "local" && game && e.key === localKey(game)) { loadLocalWishes(); renderParticipant(); }
+  });
+  $("wishSave").addEventListener("click", async () => {
+    const btn = $("wishSave"), msg = $("wishMsg");
+    if (dbState === "local" && game) {
+      const sel = $("wishWho").value;
+      const text = $("wishIn").value.trim().replace(/\s+/g, " ").slice(0, 140);
+      msg.dataset.kind = "save";
+      if (sel === "") { msg.hidden = false; msg.textContent = "Choose your name first."; return; }
+      if (!text) { msg.hidden = false; msg.textContent = "Type a gift idea first."; return; }
+      try {
+        const o = readLocal(); o[sel] = { text, at: Date.now() };
+        localStorage.setItem(localKey(game), JSON.stringify(o));
+      } catch (e) { msg.hidden = false; msg.textContent = "This browser won't save on this computer. Private or incognito windows block it; use a normal window."; return; }
+      msg.hidden = true;
+      lastSaved = game.names[Number(sel)];
+      $("wishIn").value = ""; wishDirty = false; $("wishWho").value = "";
+      loadLocalWishes(); renderParticipant();
+      return;
+    }
+    const pick = game ? getPick(game) : null;
+    if (!db || !me || pick === null || btn.dataset.busy === "1") return;
+    const text = $("wishIn").value.trim().replace(/\s+/g, " ").slice(0, 140);
+    msg.dataset.kind = "save";
+    if (!text) { msg.hidden = false; msg.textContent = "Type a gift idea first."; return; }
+    msg.hidden = true;
+    btn.dataset.busy = "1"; renderWishes();
+    try {
+      await db.doc("wishes/" + me).set({ draw: drawKey(game), pick, text, at: Date.now() });
+      wishDirty = false;
+    } catch (e) {
+      if (e && e.code === "invalid_argument") dbState = "readonly";
+      else if (e && e.code === "quota_exceeded") { msg.hidden = false; msg.textContent = "This page has run out of room for gift ideas. Tell the organizer."; }
+      else { msg.hidden = false; msg.textContent = "Your gift idea didn't save. Check your connection and tap Save again."; }
+    } finally {
+      btn.dataset.busy = "0"; renderWishes();
+    }
+  });
+
   // ---------- Routing ----------
   function route() {
     const code = location.hash.replace(/^#/, "") || EMBEDDED;
     if (!code) {
-      game = null; clearInterval(timer);
+      game = null; clearInterval(timer); subscribeWishes(); renderWishes();
       $("title").textContent = "Set up the draw";
-      $("lede").textContent = "Type everyone's name, pick when the draw happens, and send the link to the group. No sign-in needed, and nothing is saved on any server.";
+      $("lede").textContent = "Type everyone's name, pick when the draw happens, and send the link to the group. Everyone adds a gift idea, the full list appears 4 minutes after you make the link, and then names get drawn.";
       ["pickPanel", "waitPanel", "tagSection", "badPanel"].forEach((id) => { $(id).hidden = true; });
       if (!lastLink) $("createPanel").hidden = false;
       return;
     }
     const g = decode(code);
     if (!g) {
-      game = null;
+      game = null; subscribeWishes(); renderWishes();
       $("title").textContent = "Link not working";
       $("lede").textContent = "";
       ["createPanel", "sharePanel", "pickPanel", "waitPanel", "tagSection"].forEach((id) => { $(id).hidden = true; });
@@ -510,11 +769,14 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
       return;
     }
     game = g; pending = null; showOpen = false; playing = false; celebrated = false;
+    wishDirty = false; $("wishIn").value = "";
+    subscribeWishes();
     renderParticipant();
     tickLoop();
   }
   window.addEventListener("hashchange", route);
   route();
+  initDb();
 })();
 </script>
 </body>

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Secret Santa Draw</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one narrow column, phone first. The gift tag is the hero; everything else stays quiet. */
+:root {
+  --bg: #EDF2F0;
+  --surface: #FFFFFF;
+  --ink: #13302A;
+  --muted: #587069;
+  --line: #D2DDD9;
+  --berry: #A8213A;
+  --berry-ink: #FFFFFF;
+  --gold: #9C7224;
+  --tag: #EEDCB6;
+  --tag-ink: #3B2A12;
+  --tag-line: #CDB585;
+  --cover: #A8213A;
+  --cover-ink: #FFF5E6;
+  --overlay: rgba(10, 26, 22, .93);
+  --overlay-ink: #F4EBD6;
+  --display: "Young Serif", Georgia, "Times New Roman", serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1A17; --surface: #13261F; --ink: #E6EFEB; --muted: #93A9A1; --line: #24403A;
+    --berry: #E25570; --berry-ink: #1A0710; --gold: #E0B35C;
+    --tag: #3A2D1A; --tag-ink: #F4E6C8; --tag-line: #5E4B2C; --cover: #8E1C33; --cover-ink: #FFF5E6;
+    --overlay: rgba(5, 14, 12, .95); --overlay-ink: #F4EBD6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C1A17; --surface: #13261F; --ink: #E6EFEB; --muted: #93A9A1; --line: #24403A;
+  --berry: #E25570; --berry-ink: #1A0710; --gold: #E0B35C;
+  --tag: #3A2D1A; --tag-ink: #F4E6C8; --tag-line: #5E4B2C; --cover: #8E1C33; --cover-ink: #FFF5E6;
+  --overlay: rgba(5, 14, 12, .95); --overlay-ink: #F4EBD6;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 540px; margin: 0 auto; display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--berry); }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 8vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.lede { color: var(--muted); margin: 0; max-width: 46ch; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+
+button, .btn { font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px; padding: 12px 18px; border: 1px solid transparent; text-align: center; text-decoration: none; display: inline-block; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.primary { background: var(--berry); color: var(--berry-ink); }
+.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.wide { width: 100%; }
+
+label { font-size: 13px; font-weight: 600; color: var(--muted); display: grid; gap: 6px; }
+input, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0; }
+textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 420px) { .fields { grid-template-columns: 1fr; } }
+.note { font-size: 14px; color: var(--muted); margin: 0; }
+.note.warn { color: var(--berry); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chips label { font-size: 14px; color: var(--ink); font-weight: 500; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; display: inline-block; }
+.chips input:checked + label { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chips input:focus-visible + label { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+.linkbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; user-select: all; color: var(--ink); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.names { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.names button { background: var(--bg); color: var(--ink); border-color: var(--line); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.names button[aria-pressed="true"] { background: var(--berry); color: var(--berry-ink); border-color: var(--berry); }
+
+.clock { display: grid; justify-items: center; gap: 2px; padding: 8px 0; text-align: center; }
+.clock .big { font-family: var(--display); font-size: clamp(44px, 14vw, 64px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.clock .sub { color: var(--muted); font-size: 14px; }
+
+/* Gift tag */
+.tagwrap { display: grid; justify-items: center; gap: 12px; padding: 8px 0; }
+.taghold { position: relative; width: min(100%, 420px); }
+.tag, .cover { clip-path: polygon(14% 0, 100% 0, 100% 100%, 14% 100%, 0 50%); }
+.tag {
+  position: relative; width: 100%; min-height: 220px;
+  background: var(--tag); color: var(--tag-ink);
+  padding: 28px 26px 26px 22%;
+  display: grid; align-content: center; gap: 6px;
+}
+.tag::before {
+  content: ""; position: absolute; left: 7%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--tag-line);
+}
+.tag .lbl { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.tag .to { font-family: var(--display); font-size: clamp(28px, 8vw, 40px); line-height: 1.1; overflow-wrap: anywhere; }
+.tag .rule { border-top: 1.5px dashed var(--tag-line); margin: 10px 0 6px; }
+.tag .meta { font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; }
+.tag .from { font-size: 14px; font-style: italic; opacity: .8; }
+.cover {
+  position: absolute; inset: 0; background: var(--cover); color: var(--cover-ink);
+  display: grid; place-items: center; text-align: center; padding: 0 0 0 14%;
+  font-weight: 700; letter-spacing: .06em; border: 0; border-radius: 0;
+  background-image: repeating-linear-gradient(135deg, transparent 0 18px, rgba(255,255,255,.07) 18px 36px);
+}
+.cover span { display: grid; gap: 4px; }
+.cover small { font-weight: 500; letter-spacing: 0; opacity: .85; }
+.unwrap { animation: unwrap .9s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes unwrap { from { transform: rotate(-8deg) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+#overlay { position: fixed; inset: 0; z-index: 50; background: var(--overlay); color: var(--overlay-ink); display: grid; place-items: center; text-align: center; padding: 24px; }
+#overlay .n { font-family: var(--display); font-size: clamp(120px, 40vw, 220px); line-height: 1; font-variant-numeric: tabular-nums; }
+#overlay .n.tick { animation: tick 1s ease-out; }
+#overlay p { margin: 8px 0 0; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; font-weight: 600; opacity: .8; }
+@keyframes tick { from { transform: scale(1.35); opacity: .3; } to { transform: none; opacity: 1; } }
+
+.how { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
+.how ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .unwrap, #overlay .n.tick { animation: none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Secret Santa</div>
+    <h1 id="title">Set up the draw</h1>
+    <p class="lede" id="lede">Type everyone's name, pick when the draw happens, and send the link to the group. No sign-in needed, and nothing is saved on any server.</p>
+  </header>
+
+  <!-- ORGANIZER: create -->
+  <section class="panel" id="createPanel">
+    <label for="namesIn">Everyone in the draw, including you (one name per line)
+      <textarea id="namesIn" spellcheck="false" placeholder="Priya&#10;Arjun&#10;Meera&#10;Rahul&#10;Sana"></textarea>
+    </label>
+    <div class="row"><span class="count" id="nameCount">0 names</span></div>
+    <div style="display:grid;gap:8px">
+      <h2>Draw time</h2>
+      <div class="chips" role="radiogroup" aria-label="Draw time">
+        <input type="radio" name="when" id="w2" value="2"><label for="w2">In 2 min</label>
+        <input type="radio" name="when" id="w10" value="10" checked><label for="w10">In 10 min</label>
+        <input type="radio" name="when" id="w60" value="60"><label for="w60">In 1 hour</label>
+        <input type="radio" name="when" id="wpick" value="pick"><label for="wpick">Pick a time</label>
+      </div>
+      <input id="whenAt" type="datetime-local" hidden aria-label="Draw date and time">
+    </div>
+    <p class="note warn" id="createErr" hidden></p>
+    <button id="createBtn" class="primary wide">Create the link</button>
+  </section>
+
+  <!-- ORGANIZER: share -->
+  <section class="panel" id="sharePanel" hidden>
+    <h2>Send this link to everyone</h2>
+    <div class="linkbox" id="linkBox"></div>
+    <div class="actions">
+      <button id="copyBtn" class="primary">Copy link</button>
+      <a id="waBtn" class="btn ghost" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
+    </div>
+    <p class="note" id="shareNote"></p>
+    <p class="note">Open the link yourself too and pick your own name, just like everyone else. This screen never shows who got whom.</p>
+    <button id="againBtn" class="ghost small" style="justify-self:start">Start a new draw</button>
+  </section>
+
+  <!-- PARTICIPANT -->
+  <section class="panel" id="pickPanel" hidden>
+    <h2 id="pickTitle">Tap your own name</h2>
+    <div class="names" id="names"></div>
+    <div id="confirmRow" hidden style="display:grid;gap:10px">
+      <button id="confirmBtn" class="primary wide"></button>
+      <p class="note">Pick only your own name. Everyone else is trusting you to.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="waitPanel" hidden>
+    <div class="clock">
+      <span class="sub" id="waitWho"></span>
+      <span class="big" id="waitBig">--:--</span>
+      <span class="sub" id="waitAt"></span>
+    </div>
+    <p class="note">Keep this page open. When the timer ends, every phone reveals its match at the same moment.</p>
+    <button id="notMeBtn" class="ghost small" style="justify-self:start">That's not me, pick again</button>
+  </section>
+
+  <section id="tagSection" class="tagwrap" hidden></section>
+
+  <section class="panel" id="badPanel" hidden>
+    <p class="note warn">This link looks incomplete. Ask the organizer to send it again, and copy the whole thing.</p>
+  </section>
+
+  <section class="how">
+    <h2>How it stays secret</h2>
+    <ol>
+      <li>Nothing is saved on a server. The names, the draw time and one random number live only inside the link.</li>
+      <li>Every phone works out the same draw from that number, then shows only its own match.</li>
+      <li>Nobody can draw themselves. The draw makes one closed loop through everyone.</li>
+      <li>Once the draw happens, your phone stays locked to the name you picked.</li>
+    </ol>
+  </section>
+</div>
+
+<div id="overlay" hidden aria-live="assertive"><div><div class="n" id="ovN">5</div><p>Drawing names</p></div></div>
+
+<script>
+(function () {
+  "use strict";
+  const BASE_URL = location.href.split("#")[0];
+  const PREFIX = "ss";
+  // The current draw, built into the page so the plain link works without a #code.
+  const EMBEDDED = "";
+  const MIN = 3, MAX = 40;
+  const $ = (id) => document.getElementById(id);
+  const A62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  // ---------- Link encoding (letters and digits only, so it survives as a plain #hash) ----------
+  function encode(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let n = 1n;
+    for (const b of bytes) n = n * 256n + BigInt(b);
+    let s = "";
+    while (n > 0n) { s = A62[Number(n % 62n)] + s; n = n / 62n; }
+    return PREFIX + s;
+  }
+  function decode(code) {
+    if (!code || code.slice(0, PREFIX.length) !== PREFIX) return null;
+    let n = 0n;
+    for (const ch of code.slice(PREFIX.length)) {
+      const v = A62.indexOf(ch);
+      if (v < 0) return null;
+      n = n * 62n + BigInt(v);
+    }
+    const out = [];
+    while (n > 1n) { out.unshift(Number(n % 256n)); n = n / 256n; }
+    if (n !== 1n) return null;
+    try {
+      const o = JSON.parse(new TextDecoder().decode(new Uint8Array(out)));
+      if (!o || !Array.isArray(o.n) || typeof o.s !== "string" || typeof o.t !== "number") return null;
+      const names = o.n.filter((x) => typeof x === "string").map((x) => x.slice(0, 40));
+      if (names.length < MIN || names.length > MAX) return null;
+      return { names, seed: o.s, at: o.t * 1000, budget: typeof o.b === "string" ? o.b.slice(0, 24) : "", date: typeof o.d === "string" ? o.d : "" };
+    } catch (e) { return null; }
+  }
+
+  // ---------- Deterministic draw ----------
+  function hashSeed(str) {
+    let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+    for (let i = 0; i < str.length; i++) {
+      const k = str.charCodeAt(i);
+      h1 = h2 ^ Math.imul(h1 ^ k, 597399067); h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+      h3 = h4 ^ Math.imul(h3 ^ k, 951274213); h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+    }
+    h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+    return (h1 ^ h2 ^ h3 ^ h4) >>> 0;
+  }
+  function rng(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // Shuffle everyone into one loop; each person gives to the next. Nobody can get themselves.
+  function receiverIndex(count, seed, giver) {
+    const order = Array.from({ length: count }, (_, i) => i);
+    const r = rng(hashSeed(seed));
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      const t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    const p = order.indexOf(giver);
+    return order[(p + 1) % count];
+  }
+  function newSeed() {
+    const a = new Uint32Array(3);
+    crypto.getRandomValues(a);
+    return Array.from(a, (x) => x.toString(36)).join("");
+  }
+
+  // ---------- Per-phone lock (stores only a number, never a name) ----------
+  function lockKey(game) { return "ss-pick-" + hashSeed(game.seed + game.at).toString(36); }
+  function getPick(game) { try { const v = localStorage.getItem(lockKey(game)); return v === null ? null : Number(v); } catch (e) { return null; } }
+  function setPick(game, i) { try { if (i === null) localStorage.removeItem(lockKey(game)); else localStorage.setItem(lockKey(game), String(i)); } catch (e) {} }
+
+  function fmtDate(v) {
+    if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+    return new Date(v + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  }
+  function fmtTime(ms) {
+    const d = new Date(ms);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    const t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return sameDay ? "today at " + t : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + " at " + t;
+  }
+  function fmtLeft(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    const pad = (x) => String(x).padStart(2, "0");
+    if (h >= 48) return Math.floor(h / 24) + " days";
+    return h ? h + ":" + pad(m) + ":" + pad(sec) : pad(m) + ":" + pad(sec);
+  }
+
+  // ---------- Organizer ----------
+  function readNames() {
+    const seen = new Set(), out = [];
+    for (const raw of $("namesIn").value.split(/\n|,/)) {
+      const n = raw.trim().replace(/\s+/g, " ").slice(0, 40);
+      if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n); }
+    }
+    return out;
+  }
+  $("namesIn").addEventListener("input", () => {
+    const n = readNames().length;
+    $("nameCount").textContent = n + (n === 1 ? " name" : " names");
+  });
+  document.querySelectorAll('input[name="when"]').forEach((r) => r.addEventListener("change", () => {
+    $("whenAt").hidden = !$("wpick").checked;
+  }));
+
+  let lastLink = "";
+  $("createBtn").addEventListener("click", () => {
+    const err = $("createErr");
+    err.hidden = true;
+    const names = readNames();
+    if (names.length < MIN) { err.hidden = false; err.textContent = "Add at least " + MIN + " names, one per line."; return; }
+    if (names.length > MAX) { err.hidden = false; err.textContent = "The draw takes up to " + MAX + " names."; return; }
+    let at;
+    const choice = document.querySelector('input[name="when"]:checked').value;
+    if (choice === "pick") {
+      const v = $("whenAt").value;
+      at = v ? new Date(v).getTime() : NaN;
+      if (!(at > Date.now() + 30000)) { err.hidden = false; err.textContent = "Pick a draw time at least a minute from now."; return; }
+    } else {
+      at = Date.now() + Number(choice) * 60000;
+    }
+    const payload = { n: names, s: newSeed(), t: Math.round(at / 1000) };
+    lastLink = BASE_URL + "#" + encode(payload);
+    $("linkBox").textContent = lastLink;
+    const msg = "Secret Santa! Open this link, tap your own name, and keep it open. Names get drawn " + fmtTime(at) + ".\n" + lastLink;
+    $("waBtn").href = "https://wa.me/?text=" + encodeURIComponent(msg);
+    $("shareNote").textContent = names.length + " people. The draw happens " + fmtTime(at) + ".";
+    $("createPanel").hidden = true;
+    $("sharePanel").hidden = false;
+    $("namesIn").value = "";
+  });
+  $("copyBtn").addEventListener("click", () => {
+    const b = $("copyBtn");
+    const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy link"; }, 1800); };
+    const fallback = () => {
+      const r = document.createRange(); r.selectNodeContents($("linkBox"));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      b.textContent = "Selected, copy it now";
+    };
+    try { navigator.clipboard.writeText(lastLink).then(done, fallback); } catch (e) { fallback(); }
+  });
+  $("againBtn").addEventListener("click", () => {
+    lastLink = ""; $("sharePanel").hidden = true; $("createPanel").hidden = false; $("nameCount").textContent = "0 names";
+  });
+
+  // ---------- Participant ----------
+  let game = null, pending = null, showOpen = false, playing = false, timer = null, celebrated = false;
+
+  function renderParticipant() {
+    const now = Date.now();
+    const pick = getPick(game);
+    const drawn = now >= game.at;
+    $("createPanel").hidden = true; $("sharePanel").hidden = true; $("badPanel").hidden = true;
+
+    if (pick === null || !(pick >= 0 && pick < game.names.length)) {
+      $("title").textContent = drawn ? "Names are drawn" : "Who are you?";
+      $("lede").textContent = drawn
+        ? "Tap your own name to see who you're buying for."
+        : "Tap your own name. Your match appears on this phone " + fmtTime(game.at) + ", at the same moment as everyone else's.";
+      $("pickPanel").hidden = false; $("waitPanel").hidden = true; $("tagSection").hidden = true;
+      $("pickTitle").textContent = "Tap your own name (" + game.names.length + " people)";
+      const wrap = $("names");
+      wrap.replaceChildren(...game.names.map((n, i) => {
+        const b = document.createElement("button");
+        b.textContent = n; b.title = n;
+        b.setAttribute("aria-pressed", pending === i ? "true" : "false");
+        b.addEventListener("click", () => { pending = i; renderParticipant(); });
+        return b;
+      }));
+      $("confirmRow").hidden = pending === null;
+      if (pending !== null) $("confirmBtn").textContent = "Yes, I'm " + game.names[pending];
+      return;
+    }
+
+    $("pickPanel").hidden = true;
+    if (!drawn || playing) {
+      $("title").textContent = "Hi " + game.names[pick];
+      $("lede").textContent = "You're in. Your match appears here when the timer runs out.";
+      $("waitPanel").hidden = false; $("tagSection").hidden = true;
+      $("waitWho").textContent = "Names are drawn in";
+      $("waitAt").textContent = fmtTime(game.at);
+      $("waitBig").textContent = fmtLeft(game.at - now);
+      return;
+    }
+
+    $("waitPanel").hidden = true;
+    $("title").textContent = "Names are drawn";
+    $("lede").textContent = "Keep your tag to yourself. Nobody else can see who you got, the organizer included.";
+    const rid = receiverIndex(game.names.length, game.seed, pick);
+    const sec = $("tagSection");
+    sec.hidden = false;
+    sec.replaceChildren(...buildTag(game.names[rid]));
+  }
+
+  function buildTag(toName) {
+    const hold = document.createElement("div"); hold.className = "taghold";
+    const tag = document.createElement("div"); tag.className = "tag";
+    const l1 = document.createElement("div"); l1.className = "lbl"; l1.textContent = "Your Secret Santa name is";
+    const to = document.createElement("div"); to.className = "to"; to.textContent = toName;
+    const rule = document.createElement("div"); rule.className = "rule";
+    tag.append(l1, to, rule);
+    const from = document.createElement("div"); from.className = "from"; from.textContent = "From: your Secret Santa (that's you, shh)";
+    tag.append(from);
+    hold.append(tag);
+    if (!showOpen) {
+      const cov = document.createElement("button"); cov.className = "cover";
+      cov.setAttribute("aria-label", "Reveal your match");
+      const sp = document.createElement("span");
+      const big = document.createElement("span"); big.textContent = "TAP TO REVEAL";
+      const sm = document.createElement("small"); sm.textContent = "Check nobody is looking";
+      sp.append(big, sm); cov.append(sp);
+      cov.addEventListener("click", () => { showOpen = true; renderParticipant(); });
+      hold.append(cov);
+      return [hold];
+    }
+    if (!celebrated) { hold.classList.add("unwrap"); celebrated = true; }
+    const hide = document.createElement("button"); hide.className = "ghost small"; hide.textContent = "Hide my match";
+    hide.addEventListener("click", () => { showOpen = false; renderParticipant(); });
+    return [hold, hide];
+  }
+
+  $("confirmBtn").addEventListener("click", () => {
+    if (pending === null) return;
+    setPick(game, pending);
+    pending = null;
+    renderParticipant();
+  });
+  $("notMeBtn").addEventListener("click", () => {
+    if (Date.now() >= game.at) return; // locked once the draw happens
+    setPick(game, null); pending = null; renderParticipant();
+  });
+
+  function tickLoop() {
+    clearInterval(timer);
+    let lastShown = null;
+    timer = setInterval(() => {
+      if (!game) return;
+      const left = game.at - Date.now();
+      const pick = getPick(game);
+      if (pick === null) { if (left <= 0 && lastShown !== "drawn") { lastShown = "drawn"; renderParticipant(); } return; }
+      const ov = $("overlay"), n = $("ovN");
+      if (left > 0) {
+        $("waitBig").textContent = fmtLeft(left);
+        if (left <= 5000) {
+          playing = true;
+          ov.hidden = false;
+          const s = String(Math.ceil(left / 1000));
+          if (n.textContent !== s) { n.textContent = s; n.classList.remove("tick"); void n.offsetWidth; n.classList.add("tick"); }
+        }
+      } else if (playing || lastShown !== "drawn") {
+        const wasPlaying = playing;
+        playing = false; ov.hidden = true; lastShown = "drawn";
+        if (wasPlaying) showOpen = true;
+        renderParticipant();
+      }
+    }, 200);
+  }
+
+  // ---------- Routing ----------
+  function route() {
+    const code = location.hash.replace(/^#/, "") || EMBEDDED;
+    if (!code) {
+      game = null; clearInterval(timer);
+      $("title").textContent = "Set up the draw";
+      $("lede").textContent = "Type everyone's name, pick when the draw happens, and send the link to the group. No sign-in needed, and nothing is saved on any server.";
+      ["pickPanel", "waitPanel", "tagSection", "badPanel"].forEach((id) => { $(id).hidden = true; });
+      if (!lastLink) $("createPanel").hidden = false;
+      return;
+    }
+    const g = decode(code);
+    if (!g) {
+      game = null;
+      $("title").textContent = "Link not working";
+      $("lede").textContent = "";
+      ["createPanel", "sharePanel", "pickPanel", "waitPanel", "tagSection"].forEach((id) => { $(id).hidden = true; });
+      $("badPanel").hidden = false;
+      return;
+    }
+    game = g; pending = null; showOpen = false; playing = false; celebrated = false;
+    renderParticipant();
+    tickLoop();
+  }
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+</body>
+</html>

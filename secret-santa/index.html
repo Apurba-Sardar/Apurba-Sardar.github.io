@@ -556,9 +556,13 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   function listAt(g) { return g.created ? g.created + WISH_DELAY : g.at; }
   function drawKey(g) { return "d" + hashSeed(g.seed + ":" + g.at).toString(36); }
   let db = null, me = null, dbState = "loading"; // loading | on | readonly | off | local
-  // "local": no claude.ai database (e.g. GitHub Pages). Ideas are saved on this device only,
-  // so the group types them on one shared computer, each person choosing their name.
-  let lastSaved = "";
+  // "local": no claude.ai database (e.g. GitHub Pages). Ideas are kept on this device and shared
+  // with every phone through ntfy.sh, a free public message relay, on a channel named from the
+  // draw's secret seed. A device with a picked name adds that person's idea; a device without one
+  // (a shared computer) lets each person choose their name.
+  const RELAY = "https://ntfy.sh/";
+  let lastSaved = "", relay = null, relayOpen = false;
+  function relayTopic(g) { return "ssw" + [1, 2, 3].map((k) => hashSeed(g.seed + "|wish" + k).toString(36)).join(""); }
   function localOk() { try { localStorage.setItem("ss-t", "1"); localStorage.removeItem("ss-t"); return true; } catch (e) { return false; } }
   function localKey(g) { return "ss-wishes-" + drawKey(g); }
   function readLocal() { try { const o = JSON.parse(localStorage.getItem(localKey(game)) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
@@ -569,14 +573,51 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     const sel = $("wishWho").value;
     myWish = sel === "" ? null : wishes.find((w) => w.pick === Number(sel)) || null;
   }
+  function mergeLocal(g, pick, text, at) {
+    if (!Number.isInteger(pick) || pick < 0 || pick >= g.names.length || typeof text !== "string" || !text) return false;
+    const o = readLocal(), cur = o[pick];
+    if (cur && Number(cur.at) >= at) return false;
+    o[pick] = { text: text.slice(0, 140), at };
+    try { localStorage.setItem(localKey(g), JSON.stringify(o)); } catch (e) {}
+    return true;
+  }
+  function openRelay() {
+    if (relay) { relay.close(); relay = null; }
+    relayOpen = false;
+    if (!game || typeof EventSource !== "function") return;
+    const g = game;
+    const es = new EventSource(RELAY + relayTopic(g) + "/sse?since=all");
+    relay = es;
+    es.onopen = () => { if (relay === es) { relayOpen = true; clearTimeout(wishTimer); wishSlow = false; renderWishes(); } };
+    es.onmessage = (e) => {
+      if (relay !== es || game !== g) return;
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m || m.event !== "message" || typeof m.message !== "string") return;
+      let w; try { w = JSON.parse(m.message); } catch (x) { return; }
+      if (!w || w.v !== 1) return;
+      const at = Number(w.at) || 0;
+      if (mergeLocal(g, w.pick, typeof w.text === "string" ? w.text.trim().slice(0, 140) : "", at)) { loadLocalWishes(); renderParticipant(); }
+    };
+    es.onerror = () => { if (relay === es) { relayOpen = false; } };
+  }
+  async function publishRelay(g, pick, text, at) {
+    const send = async () => {
+      const r = await fetch(RELAY + relayTopic(g), { method: "POST", body: JSON.stringify({ v: 1, pick, text, at }) });
+      if (!r.ok) { const err = new Error("relay " + r.status); err.status = r.status; throw err; }
+    };
+    try { await send(); }
+    catch (e) {
+      if (e.status === 429) throw e; // the relay's daily limit for this network; retrying won't help
+      await new Promise((res) => setTimeout(res, 1500 + Math.random() * 1000)); await send();
+    }
+  }
+
   function applyModeText() {
     const n = $("accessNote");
-    n.hidden = dbState === "off" || dbState === "loading";
-    n.textContent = dbState === "local"
-      ? "Gift ideas save only on the computer they're typed on. Open the link on one shared computer and have everyone add their idea there."
-      : "To add a gift idea, each person needs Contributor access. Open Share on this page and add everyone as a Contributor before you send the link.";
+    n.hidden = dbState !== "on" && dbState !== "readonly";
+    n.textContent = "To add a gift idea, each person needs Contributor access. Open Share on this page and add everyone as a Contributor before you send the link.";
     $("wishHow").textContent = dbState === "local"
-      ? "Gift ideas are saved only on the computer they're typed on. That computer shows the full list, with names, 4 minutes after the link is made."
+      ? "Gift ideas pass through ntfy.sh, a free public message relay, on a channel only this link can find. It keeps them about 12 hours, and each phone also remembers the ideas it has seen. Everyone sees them, with names, 4 minutes after the link is made."
       : "Gift ideas are the one thing saved with this page. Everyone sees them, with names, 4 minutes after the link is made.";
   }
   let wishes = [], myWish = null, wishUnsub = null, wishTimer = null, wishSlow = false, wishFailed = false;
@@ -607,7 +648,14 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     if (wishUnsub) { wishUnsub(); wishUnsub = null; }
     clearTimeout(wishTimer);
     wishes = []; myWish = null; wishSlow = false; wishFailed = false; listShown = null;
-    if (dbState === "local") { if (game) loadLocalWishes(); return; }
+    if (relay) { relay.close(); relay = null; relayOpen = false; }
+    if (dbState === "local") {
+      if (!game) return;
+      loadLocalWishes();
+      wishTimer = setTimeout(() => { wishSlow = true; renderWishes(); }, 10000);
+      openRelay();
+      return;
+    }
     if (!db || !game) return;
     const g = game;
     wishTimer = setTimeout(() => { wishSlow = true; renderWishes(); }, 10000);
@@ -631,12 +679,15 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     const picked = pick !== null && pick >= 0 && game && pick < game.names.length;
     if (!game || dbState === "off" || (!local && !picked)) { wp.hidden = true; lp.hidden = true; return; }
     const who = $("wishWho");
-    $("wishWhoRow").hidden = !local;
+    const shared = local && !picked;   // a device with no picked name: each person chooses theirs
+    $("wishWhoRow").hidden = !shared;
     if (local && who.dataset.key !== drawKey(game)) {
       who.dataset.key = drawKey(game);
       const first = document.createElement("option"); first.value = ""; first.textContent = "Choose your name";
       who.replaceChildren(first, ...game.names.map((n, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = n; return o; }));
     }
+    if (local && picked && who.value !== String(pick)) { who.value = String(pick); loadLocalWishes(); }
+    if (local && picked && myWish && !wishDirty && document.activeElement !== $("wishIn")) $("wishIn").value = myWish.text;
     const now = Date.now(), drawn = now >= game.at, open = now >= listAt(game);
 
     // Your gift idea: editable until the draw
@@ -649,7 +700,12 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
       $("wishForm").hidden = false;
       if (msg.dataset.kind !== "save") msg.hidden = true;
       const saving = $("wishSave").dataset.busy === "1";
-      if (local) {
+      if (local && picked) {
+        const saving = $("wishSave").dataset.busy === "1";
+        $("wishSave").disabled = saving;
+        $("wishSave").textContent = myWish ? "Update gift idea" : "Save gift idea";
+        $("wishStatus").textContent = saving ? "Saving" : wishDirty ? "Not saved yet" : myWish ? "Saved" : "Not added yet";
+      } else if (local) {
         const none = who.value === "";
         $("wishSave").disabled = none;
         $("wishSave").textContent = "Save gift idea";
@@ -672,11 +728,11 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     if (wishFailed) { wait.hidden = false; wait.textContent = "Gift ideas can't load right now. Reopen the link to try again."; ul.hidden = true; return; }
     if (!open) {
       ul.hidden = true; wait.hidden = false;
-      wait.textContent = (dbState === "local" ? "The full list shows on this computer in " : "The full list shows on every phone in ") + fmtLeft(listAt(game) - now) + ", " + fmtTime(listAt(game)) + ".";
+      wait.textContent = "The full list shows on every phone in " + fmtLeft(listAt(game) - now) + ", " + fmtTime(listAt(game)) + ".";
       return;
     }
     wait.hidden = !wishSlow;
-    wait.textContent = "Still loading gift ideas. The list may be out of date.";
+    wait.textContent = local ? "Can't reach the gift-idea relay right now. The list shows ideas this device has already received." : "Still loading gift ideas. The list may be out of date.";
     ul.hidden = false;
     ul.replaceChildren(...game.names.map((name, i) => {
       const li = document.createElement("li");
@@ -695,11 +751,12 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
     if (!game || $("listPanel").hidden) return;
     const open = Date.now() >= listAt(game);
     if (open !== listShown) { renderWishes(); return; }
-    if (!open && !wishFailed) $("listWait").textContent = (dbState === "local" ? "The full list shows on this computer in " : "The full list shows on every phone in ") + fmtLeft(listAt(game) - Date.now()) + ", " + fmtTime(listAt(game)) + ".";
+    if (!open && !wishFailed) $("listWait").textContent = "The full list shows on every phone in " + fmtLeft(listAt(game) - Date.now()) + ", " + fmtTime(listAt(game)) + ".";
   }
 
   $("wishIn").addEventListener("input", () => {
-    const base = dbState === "local" ? "" : (myWish ? myWish.text : "");
+    const sharedDevice = dbState === "local" && !(game && getPick(game) !== null);
+    const base = sharedDevice ? "" : (myWish ? myWish.text : "");
     wishDirty = $("wishIn").value.trim() !== base;
     renderWishes();
   });
@@ -714,19 +771,32 @@ textarea { min-height: 170px; resize: vertical; line-height: 1.6; }
   $("wishSave").addEventListener("click", async () => {
     const btn = $("wishSave"), msg = $("wishMsg");
     if (dbState === "local" && game) {
+      if (btn.dataset.busy === "1") return;
       const sel = $("wishWho").value;
       const text = $("wishIn").value.trim().replace(/\s+/g, " ").slice(0, 140);
       msg.dataset.kind = "save";
       if (sel === "") { msg.hidden = false; msg.textContent = "Choose your name first."; return; }
       if (!text) { msg.hidden = false; msg.textContent = "Type a gift idea first."; return; }
+      const g = game, at = Date.now(), pickN = Number(sel);
+      const personal = getPick(g) !== null;
       try {
-        const o = readLocal(); o[sel] = { text, at: Date.now() };
-        localStorage.setItem(localKey(game), JSON.stringify(o));
-      } catch (e) { msg.hidden = false; msg.textContent = "This browser won't save on this computer. Private or incognito windows block it; use a normal window."; return; }
+        const o = readLocal(); o[sel] = { text, at };
+        localStorage.setItem(localKey(g), JSON.stringify(o));
+      } catch (e) {}
       msg.hidden = true;
-      lastSaved = game.names[Number(sel)];
-      $("wishIn").value = ""; wishDirty = false; $("wishWho").value = "";
-      loadLocalWishes(); renderParticipant();
+      btn.dataset.busy = "1"; loadLocalWishes(); renderParticipant();
+      try {
+        await publishRelay(g, pickN, text, at);
+        if (personal) { wishDirty = false; }
+        else { lastSaved = g.names[pickN]; $("wishIn").value = ""; wishDirty = false; $("wishWho").value = ""; }
+      } catch (e) {
+        msg.hidden = false;
+        msg.textContent = e && e.status === 429
+          ? "Saved on this device, but the free relay has hit its daily limit for this network, so other phones can't see it. Try again on mobile data or another Wi-Fi."
+          : "Saved on this device, but it didn't reach the other phones. Check your connection and tap Save again.";
+      } finally {
+        btn.dataset.busy = "0"; loadLocalWishes(); renderParticipant();
+      }
       return;
     }
     const pick = game ? getPick(game) : null;
